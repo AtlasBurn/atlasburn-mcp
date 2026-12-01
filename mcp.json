@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "atlasburn": {
+      "url": "https://app.atlasburn.com/api/mcp"
+    }
+  }
+}

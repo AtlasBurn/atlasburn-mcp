@@ -1,0 +1,22 @@
+{
+  "name": "atlasburn",
+  "description": "See what your app or agent spends on AI APIs: cost by model and feature, forecast, guardrails and runaway loops. Sets up with your approval.",
+  "version": "1.0.1",
+  "author": {
+    "name": "AtlasBurn"
+  },
+  "homepage": "https://atlasburn.com",
+  "repository": "https://github.com/AtlasBurn/atlasburn-mcp",
+  "license": "Apache-2.0",
+  "keywords": [
+    "ai-cost",
+    "llm-cost",
+    "finops",
+    "openai",
+    "anthropic",
+    "gemini",
+    "guardrails",
+    "mcp"
+  ],
+  "logo": "assets/logo.png"
+}

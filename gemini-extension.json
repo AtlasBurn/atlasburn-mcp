@@ -1,0 +1,11 @@
+{
+  "name": "atlasburn",
+  "version": "1.0.1",
+  "description": "See what your app or agent spends on AI APIs: cost by model and feature, forecast, guardrails and runaway loops. Sets up with your approval.",
+  "mcpServers": {
+    "atlasburn": {
+      "httpUrl": "https://app.atlasburn.com/api/mcp"
+    }
+  },
+  "contextFileName": "GEMINI.md"
+}

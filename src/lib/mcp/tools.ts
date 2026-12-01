@@ -1,12 +1,13 @@
 /**
  * AtlasBurn MCP — tool definitions (public contract).
  *
- * All tools are org-scoped (orgId comes from the verified OAuth token, never from
- * arguments) and content-blind. The six data tools are read-only. The two
- * integration tools (request_integration_key / get_setup_code) can only START a key
- * request: nothing is created until the user approves it in the browser with a fresh
- * sign-in, and the key itself is delivered only to the AtlasBurn CLI, never to the
- * assistant or the chat.
+ * All tools are workspace-scoped (the workspace comes from the verified OAuth token,
+ * never from arguments) and content-blind. The data tools are read-only and label every
+ * result with the workspace it came from. switch_workspace changes only which workspace
+ * of the user's own organization this connection reads. The two integration tools
+ * (request_integration_key / get_setup_code) can only START a key request: nothing is
+ * created until the user approves it in the browser with a fresh sign-in, and the key
+ * itself is delivered only to the AtlasBurn CLI, never to the assistant or the chat.
  *
  * This module is exactly what `tools/list` advertises (name, description,
  * inputSchema, outputSchema, annotations). It is generated from the hosted server's
@@ -34,7 +35,7 @@ export interface McpTool {
   };
 }
 
-/** The data tools: read-only, non-destructive, idempotent, caller's own data only. */
+/** Read-only, non-destructive, idempotent, the caller's own data only. */
 const READ_ONLY = {
   readOnlyHint: true,
   destructiveHint: false,
@@ -47,6 +48,14 @@ const KEY_FLOW = {
   readOnlyHint: false,
   destructiveHint: false,
   idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
+/** switch_workspace: changes only which workspace this connection reads. */
+const SWITCH = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
   openWorldHint: false,
 } as const;
 
@@ -65,10 +74,6 @@ const windowSchema = {
 
 const noArgsSchema = { type: "object", properties: {}, additionalProperties: false };
 
-// Every data tool may also return `setup` when the account has never received any
-// usage data: a short, user-facing note on how to start sending it. It says what
-// AtlasBurn tracks (API calls an app pays for per token, not chat subscriptions),
-// covers Node.js and every other language, and offers a demo-data preview.
 const setupSchema = {
   type: "object",
   description: "Present only when this account has never received usage data: how to start sending it.",
@@ -85,11 +90,6 @@ const setupSchema = {
   required: ["status", "message", "whatIsTracked", "steps", "otherLanguages", "fromCodingAssistant", "preview", "docsUrl"],
   additionalProperties: false,
 };
-
-// --- Output schemas (MCP `outputSchema`) -------------------------------------
-// Each mirrors the exact object its handler returns, so a client/model knows the
-// shape of the result. Top level is strict (keys are constructed here); nested
-// engine objects stay lenient so a new engine field never breaks validation.
 
 const costSummaryOutput = {
   type: "object",
@@ -285,6 +285,7 @@ const connectionInfoOutput = {
       properties: {
         status: { type: "string", enum: ["active"] },
         scope: { type: "string", enum: ["workspace"], description: "The other tools read this one workspace, not the whole organization." },
+        canSwitch: { type: "boolean", description: "Whether switch_workspace can move this connection to another workspace of the organization." },
         note: { type: "string" },
       },
       required: ["status", "scope"],
@@ -294,7 +295,58 @@ const connectionInfoOutput = {
   additionalProperties: false,
 };
 
-export const TOOLS: McpTool[] = [
+const environmentEnum = { type: "string", enum: ["production", "staging", "development", "other"] };
+
+const workspaceRefSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    name: { type: "string" },
+    environment: environmentEnum,
+    isMain: { type: "boolean", description: "True for the organization's main (Production) workspace." },
+  },
+  required: ["id", "name", "environment", "isMain"],
+};
+
+/** Part of every data tool's result: which workspace the numbers are from. */
+const workspaceLabelSchema = {
+  ...workspaceRefSchema,
+  description: "The workspace these numbers are from. Numbers from different workspaces (e.g. Staging and Production) are separate.",
+  properties: {
+    ...workspaceRefSchema.properties,
+    notice: { type: "string", description: "Present when the connection had to fall back to the main workspace." },
+  },
+};
+
+const listWorkspacesOutput = {
+  type: "object",
+  properties: {
+    active: { ...workspaceRefSchema, description: "The workspace the other tools read right now." },
+    workspaces: {
+      type: "array",
+      description: "Workspaces of your own organization this connection can read, main first.",
+      items: { ...workspaceRefSchema, properties: { ...workspaceRefSchema.properties, isActive: { type: "boolean" } } },
+    },
+    canSwitch: { type: "boolean", description: "False on connections made before switching existed (reconnect to enable)." },
+    note: { type: "string" },
+  },
+  required: ["active", "workspaces", "canSwitch", "note"],
+  additionalProperties: false,
+};
+
+const switchWorkspaceOutput = {
+  type: "object",
+  properties: {
+    switched: { type: "boolean", description: "False when the connection was already on that workspace." },
+    workspace: { ...workspaceRefSchema, description: "The workspace every tool reads from now on." },
+    previous: { anyOf: [workspaceRefSchema, { type: "null" }], description: "The workspace read before this switch." },
+    note: { type: "string" },
+  },
+  required: ["switched", "workspace", "previous", "note"],
+  additionalProperties: false,
+};
+
+const RAW_TOOLS: McpTool[] = [
   {
     name: "get_cost_summary",
     annotations: { title: "Cost summary", ...READ_ONLY },
@@ -344,10 +396,37 @@ export const TOOLS: McpTool[] = [
     outputSchema: connectionInfoOutput,
   },
   {
+    name: "list_workspaces",
+    annotations: { title: "List workspaces", ...READ_ONLY },
+    description:
+      "The workspaces of your AtlasBurn organization this connection can read (for example Production, Staging, Development), and which one the other tools read right now. Workspaces are separate environments: their spend, keys and guardrails are not mixed.",
+    inputSchema: noArgsSchema,
+    outputSchema: listWorkspacesOutput,
+  },
+  {
+    name: "switch_workspace",
+    annotations: { title: "Switch workspace", ...SWITCH },
+    description:
+      'Change which workspace of your own AtlasBurn organization this connection reads, for example from Production to Staging. Every AtlasBurn tool reads the new workspace until it is switched again. workspace: a workspace name or id from list_workspaces, an environment ("production", "staging", "development"), "main" for the main workspace, or "previous" to go back to the one before. Changes nothing inside the workspaces themselves.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        workspace: {
+          type: "string",
+          maxLength: 80,
+          description: 'Workspace name or id, an environment (production / staging / development), "main", or "previous".',
+        },
+      },
+      required: ["workspace"],
+      additionalProperties: false,
+    },
+    outputSchema: switchWorkspaceOutput,
+  },
+  {
     name: "request_integration_key",
     annotations: { title: "Request an integration key", ...KEY_FLOW },
     description:
-      "Start connecting the user's project to AtlasBurn. Creates a one-time request for a NEW ingest key and returns an approval link. Nothing is created until the user opens the link, signs in again and approves; existing keys are never revoked. Give the user the approvalUrl, wait until they say they've approved, then call get_setup_code with the requestId. method: \"sdk\" for Node.js/TypeScript apps (the CLI installs and wires the SDK) or \"proxy\" for any language (AI calls are routed through proxy.atlasburn.com).",
+      "Start connecting the user's project to AtlasBurn. Creates a one-time request for a NEW ingest key in the workspace this connection reads (see list_workspaces) and returns an approval link. Nothing is created until the user opens the link, signs in again and approves; existing keys are never revoked. Give the user the approvalUrl, wait until they say they've approved, then call get_setup_code with the requestId. method: \"sdk\" for Node.js/TypeScript apps (the CLI installs and wires the SDK) or \"proxy\" for any language (AI calls are routed through proxy.atlasburn.com).",
     inputSchema: {
       type: "object",
       properties: {
@@ -362,9 +441,10 @@ export const TOOLS: McpTool[] = [
         requestId: { type: "string" },
         approvalUrl: { type: "string" },
         expiresAt: { type: "string" },
+        workspace: { type: "string", description: "Name of the workspace the new key will send data to (the one this connection reads)." },
         nextStep: { type: "string" },
       },
-      required: ["requestId", "approvalUrl", "expiresAt", "nextStep"],
+      required: ["requestId", "approvalUrl", "expiresAt", "workspace", "nextStep"],
       additionalProperties: false,
     },
   },
@@ -396,6 +476,28 @@ export const TOOLS: McpTool[] = [
     },
   },
 ];
+
+/** Data tools that also return `workspace` (where the numbers came from). */
+const LABELS_WORKSPACE = new Set([
+  "get_cost_summary",
+  "get_cost_breakdown",
+  "get_runway_forecast",
+  "get_guardrail_status",
+  "get_runtime_signals",
+]);
+
+export const TOOLS: McpTool[] = RAW_TOOLS.map((t) => {
+  if (!LABELS_WORKSPACE.has(t.name) || !t.outputSchema) return t;
+  const schema = t.outputSchema as { properties: Record<string, unknown>; required?: string[] };
+  return {
+    ...t,
+    outputSchema: {
+      ...schema,
+      properties: { ...schema.properties, workspace: workspaceLabelSchema },
+      required: [...(schema.required ?? []), "workspace"],
+    },
+  };
+});
 
 export const TOOLS_BY_NAME: Record<string, McpTool> = Object.fromEntries(
   TOOLS.map((t) => [t.name, t])

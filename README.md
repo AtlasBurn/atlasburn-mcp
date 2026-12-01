@@ -27,7 +27,7 @@ https://app.atlasburn.com/api/mcp
 claude mcp add --transport http atlasburn https://app.atlasburn.com/api/mcp
 ```
 
-**Cursor / VS Code / other clients** — add a remote server entry:
+**Cursor** ([one-click install](https://cursor.com/en/install-mcp?name=atlasburn&config=eyJ1cmwiOiJodHRwczovL2FwcC5hdGxhc2J1cm4uY29tL2FwaS9tY3AifQ%3D%3D)), in `.cursor/mcp.json`:
 
 ```json
 {
@@ -36,6 +36,31 @@ claude mcp add --transport http atlasburn https://app.atlasburn.com/api/mcp
   }
 }
 ```
+
+**VS Code** ([one-click install](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522atlasburn%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fapp.atlasburn.com%252Fapi%252Fmcp%2522%257D)), in `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "atlasburn": { "type": "http", "url": "https://app.atlasburn.com/api/mcp" }
+  }
+}
+```
+
+**Codex**
+
+```bash
+codex mcp add atlasburn --url https://app.atlasburn.com/api/mcp
+codex mcp login atlasburn
+```
+
+**Gemini CLI**
+
+```bash
+gemini extensions install https://github.com/AtlasBurn/atlasburn-mcp
+```
+
+Then run `/mcp auth atlasburn` in Gemini CLI.
 
 Then:
 
@@ -47,7 +72,7 @@ No data yet? Ask: *"Set up AtlasBurn in this project."* (see [Set up from your a
 
 ## Tools
 
-The six data tools are read-only (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`). Every tool returns text plus `structuredContent` matching a published `outputSchema`.
+The data tools are read-only (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`). Every tool returns text plus `structuredContent` matching a published `outputSchema`.
 
 | Tool | Arguments | Returns |
 |------|-----------|---------|
@@ -57,6 +82,8 @@ The six data tools are read-only (`readOnlyHint: true`, `destructiveHint: false`
 | `get_guardrail_status` | — | Guardrails enabled / mode / status (ACTIVE · THROTTLED · SUSPENDED), budgets, recent breaches |
 | `get_runtime_signals` | `windowDays` | Request rate, retry rate, loop probability, context-expansion rate, model mix |
 | `get_connection_info` | — | The organization and workspace this connection reads (name, id, environment), and its scope: one workspace, not the whole organization |
+| `list_workspaces` | — | Your organization's workspaces (for example Production, Staging) |
+| `switch_workspace` | `workspace` | Changes which of your workspaces this connection reads. Writes only that connection setting. |
 | `request_integration_key` | `method` (`sdk` or `proxy`) | Starts a key request and returns an approval link. Creates nothing by itself. |
 | `get_setup_code` | `requestId` | After you approve: a single-use setup code and the CLI commands to run |
 
@@ -101,7 +128,7 @@ A request without a valid token gets `401` with
 - One scope, `atlasburn:read`. No tool can change settings, budgets, guardrails or usage data, or revoke a key. Access tokens last 1 hour; refresh tokens last 30 days and rotate on every use.
 - **Tenant isolation:** the organization is taken from the verified token, never from a tool argument.
 - **Content-blind:** only aggregated economics and metadata. Prompts and model outputs are never exposed.
-- **Keys need a human:** the only writes are a pending key request and a one-time setup code. A key is created only after you approve in the browser, and is delivered only to the CLI.
+- **Keys need a human:** the only writes are a pending key request, a one-time setup code, and (with `switch_workspace`) which of your workspaces the connection reads. A key is created only after you approve in the browser, and is delivered only to the CLI.
 - Authorization codes are single-use. Codes and tokens are never stored in plaintext, only as salted hashes.
 - Rate limited per token and per IP. Every tool call is audit-logged.
 
