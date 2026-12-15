@@ -76,20 +76,23 @@ const noArgsSchema = { type: "object", properties: {}, additionalProperties: fal
 
 const setupSchema = {
   type: "object",
-  description: "Present only when this account has never received usage data: how to start sending it.",
+  description: "Present only when this workspace has never received usage data: how to start sending it.",
   properties: {
     status: { type: "string", enum: ["no_telemetry"] },
     message: { type: "string" },
+    setupPrompt: { type: "string", description: "The one line to say to a coding assistant that has the AtlasBurn connector." },
+    codingAssistant: { type: "boolean", description: "Whether this connection is a coding assistant that can change the user's project." },
+    connectThisProject: { type: "string", description: "What to do next with this kind of assistant." },
+    howItWorks: { type: "array", items: { type: "string" }, description: "Steps of the automatic setup; the user only approves the key." },
     whatIsTracked: { type: "string", description: "Which AI usage AtlasBurn can see (and what it can't)." },
-    steps: { type: "array", items: { type: "string" }, description: "Setup for Node.js / TypeScript apps." },
+    manualSetup: { type: "string", description: "Setting it up by hand (Node.js / TypeScript)." },
     otherLanguages: { type: "string", description: "Setup for Python and every other language (proxy)." },
-    fromCodingAssistant: { type: "string", description: "Setting it up from a coding assistant with project access." },
     preview: { type: "string", description: "How to look at sample data before connecting." },
     docsUrl: { type: "string" },
   },
-  required: ["status", "message", "whatIsTracked", "steps", "otherLanguages", "fromCodingAssistant", "preview", "docsUrl"],
+  required: ["status", "message", "setupPrompt", "codingAssistant", "connectThisProject", "howItWorks", "whatIsTracked", "manualSetup", "otherLanguages", "preview", "docsUrl"],
   additionalProperties: false,
-};
+} as const;
 
 const costSummaryOutput = {
   type: "object",
