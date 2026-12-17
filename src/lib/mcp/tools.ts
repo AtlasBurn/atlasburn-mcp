@@ -201,9 +201,21 @@ const guardrailStatusOutput = {
     status: { type: ["string", "null"], description: "Live org-wide enforcement status, resolved like the SDK gate: ACTIVE | THROTTLED | SUSPENDED. An expired cut reads ACTIVE; recentBreaches is history and does not imply current enforcement." },
     dailyBudgetUsd: { type: ["number", "null"] },
     hourlyBudgetUsd: { type: ["number", "null"] },
+    featureBudgets: {
+      type: "array",
+      description: "Per-feature dollar limits. Crossing one cuts only that feature (per the mode).",
+      items: {
+        type: "object",
+        properties: {
+          featureId: { type: "string" },
+          dailyUsd: { type: ["number", "null"], description: "Limit per UTC day." },
+          hourlyUsd: { type: ["number", "null"], description: "Limit per rolling 60 minutes." },
+        },
+      },
+    },
     pausedFeatures: {
       type: "array",
-      description: "Features paused on their own after a runaway loop in that feature. Everything else keeps running.",
+      description: "Features paused on their own after a runaway loop or a per-feature budget breach in that feature. Everything else keeps running.",
       items: {
         type: "object",
         properties: {
